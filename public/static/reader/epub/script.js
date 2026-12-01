@@ -47,6 +47,7 @@ let EPUB_I18N = {
             tts_action_menu: "Playback control",
             tts_start_menu: "Start read-aloud",
             tts_start_from_page: "Start from current page",
+            tts_start_resume: "Continue from last stop",
             tts_choose_start: "Choose starting point…",
             tts_choose_start_hint: "Tap a paragraph to start reading from there.",
             tts_choose_start_cancel: "Cancel",
@@ -113,6 +114,7 @@ let EPUB_I18N = {
             tts_action_menu: "播放控制",
             tts_start_menu: "开始朗读",
             tts_start_from_page: "从当前页开始",
+            tts_start_resume: "从上次停止处继续",
             tts_choose_start: "选择起始位置…",
             tts_choose_start_hint: "点击一个段落，从该处开始朗读。",
             tts_choose_start_cancel: "取消",
@@ -263,6 +265,10 @@ let App = function (el) {
     this.qs("#tts-start-default").addEventListener("click", () => {
         this.closeTTSStartMenu();
         this.startTTS();
+    });
+    this.qs("#tts-start-resume").addEventListener("click", () => {
+        this.closeTTSStartMenu();
+        this.startTTSFromResumePoint();
     });
     this.qs("#tts-start-choose").addEventListener("click", () => {
         this.closeTTSStartMenu();
@@ -1406,8 +1412,72 @@ App.prototype.toggleTTSStartMenu = function () {
     if (!menu) return;
     this.closeTTSActionMenu();
     this.toggleTTSOptions(false);
+    // Offer "continue" only when this book has a remembered TTS position.
+    let resume = this.qs("#tts-start-resume");
+    if (resume) resume.style.display = this.getTTSResumePoint() ? "" : "none";
     menu.classList.remove("hidden");
     this.state.ttsStartMenuOpen = true;
+};
+
+// The last paragraph read aloud is remembered per book, so playback can
+// continue there later even after the reader has paged elsewhere.
+App.prototype.getTTSResumeKey = function () {
+    try {
+        let key = this.state.book && this.state.book.key();
+        return key ? `${key}:tts-pos` : null;
+    } catch (err) {
+        return null;
+    }
+};
+
+App.prototype.getTTSResumePoint = function () {
+    let key = this.getTTSResumeKey();
+    if (!key) return null;
+    try { return localStorage.getItem(key) || null; } catch (err) { return null; }
+};
+
+App.prototype.saveTTSResumePoint = function (paragraph) {
+    let key = this.getTTSResumeKey();
+    if (!key || !paragraph || !this.state.ttsSpeaking) return;
+    let cfi = paragraph.cfi;
+    if (!cfi && paragraph.element && this.state.rendition && this.state.rendition.getContents) {
+        try {
+            let contents = this.state.rendition.getContents() || [];
+            let content = contents.find(item => item && item.document === paragraph.doc) || contents[0];
+            if (content) cfi = content.cfiFromNode(paragraph.element);
+        } catch (err) {}
+    }
+    if (!cfi) return;
+    try { localStorage.setItem(key, cfi); } catch (err) {}
+};
+
+App.prototype.startTTSFromResumePoint = function () {
+    let cfi = this.getTTSResumePoint();
+    if (!cfi || !this.state.rendition) {
+        this.startTTS();
+        return;
+    }
+    if (this.state.ttsSpeaking) return;
+    let begin = () => {
+        if (this.state.ttsSpeaking) return;
+        let element = null;
+        try {
+            let range = this.state.rendition.getRange(cfi);
+            let node = range && range.startContainer;
+            let doc = node && (node.nodeType === 9 ? node : node.ownerDocument);
+            if (node && doc && doc.body) element = this.getTTSParagraphElement(node, doc);
+            if (element === (doc && doc.body)) element = null;
+        } catch (err) {}
+        this.startTTS(element || undefined);
+    };
+    // Show the remembered page first. epub.js may emit relocated after the
+    // display() promise settles, so wait a beat before resolving the paragraph.
+    this.state.rendition.display(cfi).then(() => {
+        setTimeout(begin, 120);
+    }).catch(err => {
+        console.warn("TTS resume navigation", err);
+        begin();
+    });
 };
 
 // Pick-a-paragraph mode: every paragraph of the visible page becomes a
@@ -2534,6 +2604,7 @@ App.prototype.highlightTTSParagraph = function (paragraph) {
         }
         paragraph.element.classList.add("tts-reading-paragraph");
         this.state.ttsHighlight = [paragraph.element];
+        this.saveTTSResumePoint(paragraph);
     } catch (err) {
         console.warn("TTS paragraph highlight failed", err);
     }

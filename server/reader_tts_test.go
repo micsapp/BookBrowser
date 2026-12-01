@@ -33,6 +33,8 @@ func TestEPUBReaderTTSModesAndBackgroundControls(t *testing.T) {
 		`id="tts-speed"`,
 		`data-i18n="tts_action_pause"`,
 		`data-i18n="tts_action_stop"`,
+		`id="tts-start-resume"`,
+		`data-i18n="tts_start_resume"`,
 	} {
 		if !strings.Contains(index, expected) {
 			t.Errorf("EPUB TTS controls are missing %q", expected)
@@ -78,6 +80,9 @@ func TestEPUBReaderTTSModesAndBackgroundControls(t *testing.T) {
 		`App.prototype.fetchTTSTrack`,
 		`App.prototype.playTTSTrack`,
 		`App.prototype.refreshTTSParagraphElement`,
+		`App.prototype.saveTTSResumePoint`,
+		`App.prototype.startTTSFromResumePoint`,
+		`:tts-pos`,
 		`if (this.state.ttsTrackMode) {`,
 		`requestAnimationFrame(() => this.updateTTSTrackParagraph(true));`,
 		`if (this.isTTSParagraphVisible(paragraph)) return;`,
@@ -191,7 +196,7 @@ func TestEPUBReaderTTSModesAndBackgroundControls(t *testing.T) {
 	}
 
 	worker := read("/sw.js")
-	if !strings.Contains(worker, `CACHE_NAME = BookBrowserOfflineAssets.cacheName`) || !strings.Contains(read("/static/offline-assets.js"), `"cacheName": "bookbrowser-pwa-v31"`) {
+	if !strings.Contains(worker, `CACHE_NAME = BookBrowserOfflineAssets.cacheName`) || !strings.Contains(read("/static/offline-assets.js"), `"cacheName": "bookbrowser-pwa-v32"`) {
 		t.Error("PWA worker and reader downloads must share the current asset cache version")
 	}
 	if !strings.Contains(worker, `"/static/help.js"`) {
