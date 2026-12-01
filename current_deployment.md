@@ -1,6 +1,6 @@
 # Current Ebook Deployment
 
-Last verified: 2026-11-25 (both `ebook.micstec.com` and `ebook.micsapp.com`)
+Last verified: 2026-11-30 (both `ebook.micstec.com` and `ebook.micsapp.com`)
 
 This document describes the production MicsBook (BookBrowser) deployment serving `https://ebook.micstec.com`, including the ebook reader, the text-to-speech (TTS) service, paragraph highlighting, and the operational commands used to maintain it. A second instance is deployed at `https://ebook.micsapp.com` on `aws11.micsapp.com`; its last verified build is recorded separately below.
 
@@ -42,7 +42,7 @@ Both application services listen only on loopback. Nginx is the public entry poi
 | Nginx site | `/etc/nginx/sites-available/ebook.micstec.com.conf` |
 | TLS certificate | `/etc/letsencrypt/live/ebook.micstec.com/fullchain.pem` |
 | Installed binary | `/home/mli/projects/BookBrowser/build/BookBrowser` |
-| Installed version | `reader-library-menu-20261125` |
+| Installed version | `tts-resume-20261130` |
 | Authentication database | `/home/mli/books/.bookbrowser/bookbrowser.db` |
 | Google login environment | `/home/mli/books/.bookbrowser/google.env` |
 | TTS virtual environment | `/home/mli/ttsvenv` |
@@ -57,7 +57,7 @@ The second production instance has these verified application values:
 | BookBrowser listener | `127.0.0.1:8091` |
 | Installed executable | `/home/mli/books/BookBrowser-linux-64bit` |
 | Launcher | `/home/mli/books/runit` |
-| Installed version | `reader-library-menu-20261125` |
+| Installed version | `tts-resume-20261130` |
 | Authentication database | `/home/mli/books/.bookbrowser/bookbrowser.db` |
 | Launcher environment | `/home/mli/books/.bookbrowser/app.env` |
 
@@ -502,6 +502,30 @@ From `/home/mli/projects/BookBrowser`:
 6. For PWA changes, also verify `/manifest.webmanifest` and `/sw.js`, confirm the worker controls the `/` scope in browser developer tools, and run the browser's installability audit. Increment `cacheName` in `public/static/offline-assets.js` whenever the app shell or reader dependencies change. Run `scripts/test_offline.cjs` against a disposable local server with the documented EPUB/PDF fixtures and headless Chrome to verify downloads, storage limits, cancellation, offline navigation/resume, PDF ranges/rendering, TTS fallback/recovery, upgrades, and logout cleanup.
 
 ## Current verification notes
+
+### 2026-11-30 read-aloud "continue from last stop"
+
+Both sites run `tts-resume-20261130` (build `22a001f`, binary SHA-256
+`d7775001fc231a9a6bbbb2430e1e7a30b4e548968c1bc764bad7006550605266`). The
+previous binaries are retained at
+`build/BookBrowser.pre-tts-resume-20261130` locally and
+`/home/mli/books/BookBrowser-linux-64bit.backup-tts-resume-20261201T043530Z`
+on aws11.
+
+The reader's read-aloud start menu gains a third option, **Continue from last
+stop** (从上次停止处继续), shown only when the book has a remembered position.
+Each paragraph highlighted during read-aloud is saved per book in
+`localStorage` under `<bookKey>:tts-pos`; the option displays that paragraph
+and starts reading from it. The PWA `cacheName` moved to
+`bookbrowser-pwa-v32`.
+
+On aws11 the process was restarted with `.bookbrowser/app.env` sourced and
+`-a 127.0.0.1:8091`; the new process carries `BOOKBROWSER_DATA_DIR` and
+`BOOKBROWSER_GOOGLE_CLIENT_ID`.
+
+Validation: the full Go suite passed. Both `/api/about` endpoints report the new
+build, both serve the updated reader `script.js` and `offline-assets.js` (v32),
+and both `/tts/ping` endpoints return 200.
 
 ### 2026-11-25 reader My Library menu item
 
